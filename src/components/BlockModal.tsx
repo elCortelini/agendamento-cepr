@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Resource, DEFAULT_PERIODS } from '@/lib/types';
 import { DataService } from '@/lib/dataService';
+import { useAuth } from './GoogleAuthProvider';
 import { Lock, AlertTriangle, ShieldCheck } from 'lucide-react';
 
 interface BlockModalProps {
@@ -14,6 +15,7 @@ interface BlockModalProps {
 }
 
 export function BlockModal({ isOpen, onClose, onSuccess, resources, initialDate }: BlockModalProps) {
+  const { user } = useAuth();
   const [resourceId, setResourceId] = useState('all');
   const [date, setDate] = useState(initialDate);
   const [periodId, setPeriodId] = useState('all_day');
@@ -23,7 +25,7 @@ export function BlockModal({ isOpen, onClose, onSuccess, resources, initialDate 
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -32,13 +34,13 @@ export function BlockModal({ isOpen, onClose, onSuccess, resources, initialDate 
       const res = resourceId === 'all' ? null : resources.find((r) => r.id === resourceId);
       const finalReason = reason.trim() || 'Bloqueado';
 
-      DataService.saveBlock({
+      await DataService.saveBlock({
         resourceId,
         resourceName: res ? res.name : 'Todos os Recursos',
         date,
         periodId,
         reason: finalReason,
-        createdBy: 'admin@pedrorizzi.edu.br',
+        createdBy: user?.email || 'elcortelini@gmail.com',
       });
 
       onSuccess();

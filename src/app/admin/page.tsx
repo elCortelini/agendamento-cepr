@@ -19,7 +19,7 @@ import {
 import { format } from 'date-fns';
 
 export default function AdminPanelPage() {
-  const { user, switchRole } = useAuth();
+  const { user, isAdminAccount, switchRole } = useAuth();
   const [activeTab, setActiveTab] = useState<'resources' | 'blocks'>('resources');
 
   const [resources, setResources] = useState<Resource[]>([]);
@@ -111,33 +111,39 @@ export default function AdminPanelPage() {
     }
   };
 
-  const handleToggleResourceActive = (id: string, active: boolean) => {
+  const handleToggleResourceActive = async (id: string, active: boolean) => {
     const res = resources.find((r) => r.id === id);
     if (res) {
-      DataService.saveResource({
-        ...res,
-        active: !active,
-      });
-      fetchAdminData();
+      try {
+        await DataService.saveResource({
+          ...res,
+          active: !active,
+        });
+        fetchAdminData();
+      } catch (e: any) {
+        alert(e?.message || 'Erro ao atualizar status do recurso.');
+      }
     }
   };
 
-  const handleDeleteResource = (id: string) => {
+  const handleDeleteResource = async (id: string) => {
     if (!confirm('Tem certeza que deseja excluir este recurso?')) return;
     try {
-      DataService.deleteResource(id);
+      await DataService.deleteResource(id);
       fetchAdminData();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Error deleting resource:', e);
+      alert(e?.message || 'Erro ao excluir recurso.');
     }
   };
 
-  const handleDeleteBlock = (id: string) => {
+  const handleDeleteBlock = async (id: string) => {
     try {
-      DataService.deleteBlock(id);
+      await DataService.deleteBlock(id);
       fetchAdminData();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Error deleting block:', e);
+      alert(e?.message || 'Erro ao remover bloqueio.');
     }
   };
 
@@ -171,14 +177,18 @@ export default function AdminPanelPage() {
         <Shield className="w-16 h-16 text-indigo-500 mx-auto mb-4" />
         <h2 className="text-xl font-bold text-slate-900">Acesso Restrito ao Painel Administrativo</h2>
         <p className="text-xs text-slate-500 mt-2 mb-6">
-          Você está logado atualmente com o perfil de <strong>Professor</strong>. Para acessar o painel de gestão de recursos e bloqueios, altere seu perfil abaixo.
+          {isAdminAccount
+            ? 'Você está visualizando o sistema com o perfil de Professor. Para acessar o painel de gestão de recursos e bloqueios, alterne para o perfil Administrador abaixo.'
+            : 'Este painel é restrito a administradores autorizados da escola.'}
         </p>
-        <button
-          onClick={() => switchRole('admin')}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg shadow-indigo-200 text-sm"
-        >
-          Alternar para Perfil Administrador
-        </button>
+        {isAdminAccount && (
+          <button
+            onClick={() => switchRole('admin')}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg shadow-indigo-200 text-sm"
+          >
+            Alternar para Perfil Administrador
+          </button>
+        )}
       </div>
     );
   }

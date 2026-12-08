@@ -8,7 +8,7 @@ import { Calendar, CheckSquare, Shield, LogOut, Menu, X, RefreshCw } from 'lucid
 
 export function TopBar() {
   const pathname = usePathname();
-  const { user, logout, switchRole } = useAuth();
+  const { user, isAdminAccount, logout, switchRole } = useAuth();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const getInitials = (name?: string) => {
@@ -97,13 +97,15 @@ export function TopBar() {
                 </div>
 
                 {/* Role Switcher */}
-                <button
-                  onClick={() => switchRole(user.role === 'admin' ? 'professor' : 'admin')}
-                  className="text-[10px] font-bold text-indigo-300 hover:text-white bg-indigo-950/80 hover:bg-indigo-900 px-2.5 py-1.5 rounded-lg transition-colors border border-indigo-800/60"
-                  title="Alternar Papel Admin/Professor"
-                >
-                  {user.role === 'admin' ? 'Prof' : 'Admin'}
-                </button>
+                {isAdminAccount && (
+                  <button
+                    onClick={() => switchRole(user.role === 'admin' ? 'professor' : 'admin')}
+                    className="text-[10px] font-bold text-indigo-300 hover:text-white bg-indigo-950/80 hover:bg-indigo-900 px-2.5 py-1.5 rounded-lg transition-colors border border-indigo-800/60"
+                    title="Alternar Papel Admin/Professor"
+                  >
+                    {user.role === 'admin' ? 'Prof' : 'Admin'}
+                  </button>
+                )}
 
                 {/* Sair / Logout */}
                 <button
@@ -214,13 +216,15 @@ export function TopBar() {
                       <span>Sair</span>
                     </button>
 
-                    <button
-                      onClick={() => switchRole(user.role === 'admin' ? 'professor' : 'admin')}
-                      className="text-[10px] font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-950/80 hover:bg-indigo-900/80 px-2 py-1.5 rounded-lg transition-colors border border-indigo-800/50"
-                      title="Alternar Papel Admin/Professor"
-                    >
-                      {user.role === 'admin' ? 'Prof' : 'Admin'}
-                    </button>
+                    {isAdminAccount && (
+                      <button
+                        onClick={() => switchRole(user.role === 'admin' ? 'professor' : 'admin')}
+                        className="text-[10px] font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-950/80 hover:bg-indigo-900/80 px-2 py-1.5 rounded-lg transition-colors border border-indigo-800/50"
+                        title="Alternar Papel Admin/Professor"
+                      >
+                        {user.role === 'admin' ? 'Prof' : 'Admin'}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

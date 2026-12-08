@@ -8,7 +8,7 @@ import { Calendar, CheckSquare, Shield, LogOut, Menu, X, User as UserIcon } from
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { user, logout, switchRole } = useAuth();
+  const { user, isAdminAccount, logout, switchRole } = useAuth();
   const [isOpenMobile, setIsOpenMobile] = useState(false);
 
   const getInitials = (name?: string) => {
@@ -126,13 +126,15 @@ export function Sidebar() {
                 <span>Sair</span>
               </button>
 
-              <button
-                onClick={() => switchRole(user.role === 'admin' ? 'professor' : 'admin')}
-                className="text-[10px] font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-950/80 hover:bg-indigo-900/80 px-2 py-1.5 rounded-lg transition-colors border border-indigo-800/50"
-                title="Alternar Papel Admin/Professor"
-              >
-                {user.role === 'admin' ? 'Prof' : 'Admin'}
-              </button>
+              {isAdminAccount && (
+                <button
+                  onClick={() => switchRole(user.role === 'admin' ? 'professor' : 'admin')}
+                  className="text-[10px] font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-950/80 hover:bg-indigo-900/80 px-2 py-1.5 rounded-lg transition-colors border border-indigo-800/50"
+                  title="Alternar Papel Admin/Professor"
+                >
+                  {user.role === 'admin' ? 'Prof' : 'Admin'}
+                </button>
+              )}
             </div>
           </div>
         ) : (

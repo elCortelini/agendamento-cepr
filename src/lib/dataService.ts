@@ -71,9 +71,23 @@ export const DataService = {
   // Sync Cloud Data from Firebase to local cache
   async syncCloudData(): Promise<void> {
     if (typeof window === 'undefined') return;
+    if (!auth || !auth.currentUser) return;
+
     try {
       const authQuery = await getAuthParam();
       const delimiter = authQuery ? '&' : '?';
+
+      const handleAuthError = (status: number) => {
+        if (status === 401 || status === 403) {
+          lastSyncStatus = {
+            ok: false,
+            error:
+              'Sessão expirada ou sem permissão no banco Firebase (HTTP 401/403). Faça login novamente com sua conta Google.',
+          };
+          return true;
+        }
+        return false;
+      };
 
       // Fetch Bookings from Firebase Cloud DB
       const resBookings = await fetch(`${FIREBASE_BASE_URL}/bookings.json${authQuery}${delimiter}cb=${Date.now()}`);
@@ -82,11 +96,8 @@ export const DataService = {
         const cloudBookings = parseFirebaseData<Booking>(rawBookings);
         localStorage.setItem('cepr_bookings_cloud', JSON.stringify(cloudBookings));
         lastSyncStatus = { ok: true };
-      } else if (resBookings.status === 401 || resBookings.status === 403) {
-        lastSyncStatus = {
-          ok: false,
-          error: 'Acesso ao banco Firebase não autorizado (HTTP 401/403). Ajuste as regras na aba Regras do Firebase Console para ".read": true, ".write": true.',
-        };
+      } else {
+        handleAuthError(resBookings.status);
       }
 
       // Fetch Blocks from Firebase Cloud DB
@@ -95,6 +106,8 @@ export const DataService = {
         const rawBlocks = await resBlocks.json();
         const cloudBlocks = parseFirebaseData<Block>(rawBlocks);
         localStorage.setItem('cepr_blocks_cloud', JSON.stringify(cloudBlocks));
+      } else {
+        handleAuthError(resBlocks.status);
       }
 
       // Fetch Resources from Firebase Cloud DB
@@ -107,6 +120,8 @@ export const DataService = {
         } else {
           localStorage.setItem('cepr_resources_cloud', JSON.stringify(INITIAL_RESOURCES));
         }
+      } else {
+        handleAuthError(resResources.status);
       }
     } catch (e: any) {
       console.warn('Firebase sync warning:', e);
@@ -142,25 +157,31 @@ export const DataService = {
       resources.push(newRes);
     }
 
-    try {
-      localStorage.setItem('cepr_resources_cloud', JSON.stringify(resources));
-      const authQuery = await getAuthParam();
-      await fetch(`${FIREBASE_BASE_URL}/resources/${newRes.id}.json${authQuery}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newRes),
-      });
-    } catch (e) {}
+    const authQuery = await getAuthParam();
+    const res = await fetch(`${FIREBASE_BASE_URL}/resources/${newRes.id}.json${authQuery}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newRes),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Erro ao salvar recurso no Firebase (HTTP ${res.status}). Verifique suas permissões de administrador.`);
+    }
+
+    localStorage.setItem('cepr_resources_cloud', JSON.stringify(resources));
     return newRes;
   },
 
   async deleteResource(id: string): Promise<void> {
     const resources = this.getResources().filter((r) => r.id !== id);
-    try {
-      localStorage.setItem('cepr_resources_cloud', JSON.stringify(resources));
-      const authQuery = await getAuthParam();
-      await fetch(`${FIREBASE_BASE_URL}/resources/${id}.json${authQuery}`, { method: 'DELETE' });
-    } catch (e) {}
+    const authQuery = await getAuthParam();
+    const res = await fetch(`${FIREBASE_BASE_URL}/resources/${id}.json${authQuery}`, { method: 'DELETE' });
+
+    if (!res.ok) {
+      throw new Error(`Erro ao excluir recurso no Firebase (HTTP ${res.status}). Verifique suas permissões de administrador.`);
+    }
+
+    localStorage.setItem('cepr_resources_cloud', JSON.stringify(resources));
   },
 
   getBookings(date?: string, email?: string): Booking[] {
@@ -182,13 +203,19 @@ export const DataService = {
     return bookings;
   },
 
-  async saveBooking(booking: Omit<Booking, 'id' | 'createdAt' | 'status'> & { id?: string; status?: 'active' | 'completed' | 'cancelled' }): Promise<Booking> {
+  async saveBooking(
+    booking: Omit<Booking, 'id' | 'createdAt' | 'status'> & {
+      id?: string;
+      createdAt?: string;
+      status?: 'active' | 'completed' | 'cancelled';
+    }
+  ): Promise<Booking> {
     const bookings = this.getBookings();
     const newBooking: Booking = {
+      ...booking,
       id: booking.id || `book-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       status: booking.status || 'active',
-      createdAt: new Date().toISOString(),
-      ...booking,
+      createdAt: booking.createdAt || new Date().toISOString(),
     };
 
     const existingIdx = bookings.findIndex((b) => b.id === newBooking.id);
@@ -199,7 +226,6 @@ export const DataService = {
     }
 
     try {
-      localStorage.setItem('cepr_bookings_cloud', JSON.stringify(bookings));
       const authQuery = await getAuthParam();
       const res = await fetch(`${FIREBASE_BASE_URL}/bookings/${newBooking.id}.json${authQuery}`, {
         method: 'PUT',
@@ -208,8 +234,10 @@ export const DataService = {
       });
 
       if (!res.ok) {
-        throw new Error(`Erro de escrita no banco Firebase (HTTP ${res.status}). Verifique as regras do Firebase.`);
+        throw new Error(`Erro de escrita no banco Firebase (HTTP ${res.status}). Verifique suas permissões.`);
       }
+
+      localStorage.setItem('cepr_bookings_cloud', JSON.stringify(bookings));
     } catch (e: any) {
       console.error('Error saving booking to cloud:', e);
       throw e;
@@ -219,11 +247,14 @@ export const DataService = {
 
   async deleteBooking(id: string): Promise<void> {
     const bookings = this.getBookings().filter((b) => b.id !== id);
-    try {
-      localStorage.setItem('cepr_bookings_cloud', JSON.stringify(bookings));
-      const authQuery = await getAuthParam();
-      await fetch(`${FIREBASE_BASE_URL}/bookings/${id}.json${authQuery}`, { method: 'DELETE' });
-    } catch (e) {}
+    const authQuery = await getAuthParam();
+    const res = await fetch(`${FIREBASE_BASE_URL}/bookings/${id}.json${authQuery}`, { method: 'DELETE' });
+
+    if (!res.ok) {
+      throw new Error(`Erro ao excluir reserva no banco Firebase (HTTP ${res.status}). Verifique suas permissões.`);
+    }
+
+    localStorage.setItem('cepr_bookings_cloud', JSON.stringify(bookings));
   },
 
   getBlocks(date?: string): Block[] {
@@ -251,25 +282,31 @@ export const DataService = {
     };
 
     blocks.push(newBlock);
-    try {
-      localStorage.setItem('cepr_blocks_cloud', JSON.stringify(blocks));
-      const authQuery = await getAuthParam();
-      await fetch(`${FIREBASE_BASE_URL}/blocks/${newBlock.id}.json${authQuery}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newBlock),
-      });
-    } catch (e) {}
+    const authQuery = await getAuthParam();
+    const res = await fetch(`${FIREBASE_BASE_URL}/blocks/${newBlock.id}.json${authQuery}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newBlock),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Erro ao criar bloqueio no Firebase (HTTP ${res.status}). Verifique suas permissões de administrador.`);
+    }
+
+    localStorage.setItem('cepr_blocks_cloud', JSON.stringify(blocks));
     return newBlock;
   },
 
   async deleteBlock(id: string): Promise<void> {
     const blocks = this.getBlocks().filter((b) => b.id !== id);
-    try {
-      localStorage.setItem('cepr_blocks_cloud', JSON.stringify(blocks));
-      const authQuery = await getAuthParam();
-      await fetch(`${FIREBASE_BASE_URL}/blocks/${id}.json${authQuery}`, { method: 'DELETE' });
-    } catch (e) {}
+    const authQuery = await getAuthParam();
+    const res = await fetch(`${FIREBASE_BASE_URL}/blocks/${id}.json${authQuery}`, { method: 'DELETE' });
+
+    if (!res.ok) {
+      throw new Error(`Erro ao remover bloqueio no Firebase (HTTP ${res.status}). Verifique suas permissões de administrador.`);
+    }
+
+    localStorage.setItem('cepr_blocks_cloud', JSON.stringify(blocks));
   },
 
   async splitAndRemovePeriodFromBlock(blockId: string, periodIdToUnblock: string): Promise<void> {
@@ -318,7 +355,6 @@ export const DataService = {
     ];
 
     try {
-      localStorage.setItem('cepr_blocks_cloud', JSON.stringify(updatedBlocks));
       const authQuery = await getAuthParam();
 
       // Atualização atômica no Firebase Realtime DB via PATCH:
@@ -330,11 +366,17 @@ export const DataService = {
         patchPayload[nb.id] = nb;
       }
 
-      await fetch(`${FIREBASE_BASE_URL}/blocks.json${authQuery}`, {
+      const res = await fetch(`${FIREBASE_BASE_URL}/blocks.json${authQuery}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patchPayload),
       });
+
+      if (!res.ok) {
+        throw new Error(`Erro ao desbloquear aula no Firebase (HTTP ${res.status}). Verifique suas permissões de administrador.`);
+      }
+
+      localStorage.setItem('cepr_blocks_cloud', JSON.stringify(updatedBlocks));
     } catch (e) {
       console.error('Error splitting block:', e);
       throw e;

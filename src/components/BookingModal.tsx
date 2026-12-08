@@ -118,10 +118,11 @@ export function BookingModal({
       await DataService.syncCloudData();
 
       const targetResourceId = resourceId || (resources.find((r) => !isResourceBlocked(r.id) && !isResourceAlreadyBooked(r.id))?.id || '');
+      const authenticatedEmail = (user?.email || '').trim().toLowerCase();
       const finalEmail =
-        professorEmail ||
-        user?.email ||
-        (professorName ? `${professorName.toLowerCase().trim().replace(/[^a-z0-9]/g, '.')}@pedrorizzi.edu.br` : 'professor@pedrorizzi.edu.br');
+        user?.role === 'admin'
+          ? (professorEmail || authenticatedEmail).trim().toLowerCase()
+          : authenticatedEmail;
 
       if (!targetResourceId || !periodId || !date || !professorName || !turma) {
         setError('Por favor, preencha todos os campos obrigatórios (Recurso, Data, Horário, Nome e Turma).');
@@ -185,17 +186,20 @@ export function BookingModal({
       const selectedPeriod = DEFAULT_PERIODS.find((p) => p.id === periodId);
 
       if (bookingToEdit) {
-        await DataService.deleteBooking(bookingToEdit.id);
         await DataService.saveBooking({
           id: bookingToEdit.id,
+          createdAt: bookingToEdit.createdAt,
+          status: bookingToEdit.status,
+          ...(bookingToEdit.wasUsed !== undefined ? { wasUsed: bookingToEdit.wasUsed } : {}),
+          ...(bookingToEdit.adminNote !== undefined ? { adminNote: bookingToEdit.adminNote } : {}),
           resourceId: targetResourceId,
           resourceName: selectedResource ? selectedResource.name : 'Recurso Escolar',
           date,
           periodId,
           periodName: selectedPeriod ? selectedPeriod.name : periodId,
-          quantity: 1,
+          quantity: bookingToEdit.quantity || 1,
           professorName,
-          professorEmail: finalEmail,
+          professorEmail: user?.role === 'admin' ? (bookingToEdit.professorEmail || finalEmail) : finalEmail,
           turma,
           justification,
         });

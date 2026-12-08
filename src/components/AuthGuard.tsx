@@ -2,46 +2,42 @@
 
 import React, { useState } from 'react';
 import { useAuth } from './GoogleAuthProvider';
-import { LogIn, Sparkles, User, Mail, ShieldAlert } from 'lucide-react';
+import { Sparkles, ShieldAlert } from 'lucide-react';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { user, loginGoogle, login } = useAuth();
-  const [showManual, setShowManual] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const { user, authLoading, loginGoogle } = useAuth();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (authLoading) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#f4f6fa] flex items-center justify-center p-4 font-sans">
+        <div className="text-center">
+          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-bold text-slate-600">Verificando autenticação...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (user) {
     return <>{children}</>;
   }
 
-  const handleManualLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    if (!name.trim() || !email.trim()) {
-      setError('Por favor, informe seu Nome e E-mail institucional.');
-      return;
-    }
-
-    if (!email.includes('@')) {
-      setError('Por favor, informe um e-mail válido.');
-      return;
-    }
-
-    login({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-    });
-  };
-
   const handleGoogleLogin = async () => {
+    setError('');
     setLoading(true);
     try {
       await loginGoogle();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      console.error('Erro ao fazer login com Google:', e);
+      if (e?.code === 'auth/popup-closed-by-user') {
+        setError('A janela de login foi fechada antes da conclusão. Tente novamente.');
+      } else if (e?.code === 'auth/popup-blocked') {
+        setError('O navegador bloqueou o pop-up de login. Permita pop-ups para este site e tente novamente.');
+      } else {
+        setError('Não foi possível realizar a autenticação com o Google. Tente novamente.');
+      }
     } finally {
       setLoading(false);
     }
@@ -61,11 +57,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         </p>
 
         <p className="text-sm text-slate-600 font-medium mb-6">
-          Identifique-se com sua conta para acessar e realizar agendamentos nos recursos da escola.
+          Entre com sua conta Google para acessar e realizar agendamentos nos recursos da escola.
         </p>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-center gap-2">
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-center gap-2 text-left">
             <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -75,7 +71,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         <button
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="w-full bg-white hover:bg-slate-50 text-slate-700 font-extrabold text-sm py-3.5 px-4 rounded-2xl border border-slate-300 shadow-md flex items-center justify-center space-x-3 transition-all hover:shadow-lg disabled:opacity-50 mb-4"
+          className="w-full bg-white hover:bg-slate-50 text-slate-700 font-extrabold text-sm py-3.5 px-4 rounded-2xl border border-slate-300 shadow-md flex items-center justify-center space-x-3 transition-all hover:shadow-lg disabled:opacity-50"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path
@@ -97,58 +93,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           </svg>
           <span>{loading ? 'Conectando ao Google...' : 'Entrar com o Google'}</span>
         </button>
-
-        {/* Toggle Manual Form Option */}
-        {!showManual ? (
-          <button
-            onClick={() => setShowManual(true)}
-            className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors py-2"
-          >
-            Ou entrar informando Nome e E-mail
-          </button>
-        ) : (
-          <form onSubmit={handleManualLogin} className="space-y-3 pt-3 border-t border-slate-100 text-left animate-in fade-in">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Seu Nome Completo *
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: Prof. Cristiane Diel"
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Seu E-mail *
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ex: cristiane.diel@pedrorizzi.edu.br"
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Acessar Agenda</span>
-            </button>
-          </form>
-        )}
       </div>
     </div>
   );

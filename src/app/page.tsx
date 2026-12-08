@@ -8,6 +8,8 @@ import { CalendarGrid } from '@/components/CalendarGrid';
 import { BookingModal } from '@/components/BookingModal';
 import { BlockModal } from '@/components/BlockModal';
 import { useAuth } from '@/components/GoogleAuthProvider';
+import { ref, onValue } from 'firebase/database';
+import { rtdb } from '@/lib/firebase';
 import {
   ChevronLeft,
   ChevronRight,
@@ -54,6 +56,8 @@ export default function HomePage() {
   };
 
   useEffect(() => {
+    if (!user) return;
+
     fetchData();
 
     // Fast polling every 2.5 seconds to guarantee cloud sync
@@ -65,24 +69,27 @@ export default function HomePage() {
       });
     }, 2500);
 
-    // EventSource SSE for instant 0ms push notifications from Firebase
-    let eventSource: EventSource | null = null;
-    try {
-      eventSource = new EventSource('https://agendamento-cepr-default-rtdb.firebaseio.com/bookings.json');
-      eventSource.onmessage = () => {
+    // Authenticated Firebase RTDB listener for instant updates
+    const bookingsRef = ref(rtdb, 'bookings');
+    const unsubscribe = onValue(
+      bookingsRef,
+      () => {
         DataService.syncCloudData().then(() => {
           setSyncStatus(DataService.getSyncStatus());
           setBookings(DataService.getBookings());
           setBlocks(DataService.getBlocks());
         });
-      };
-    } catch (e) {}
+      },
+      (err) => {
+        console.warn('Firebase realtime listener warning:', err);
+      }
+    );
 
     return () => {
       clearInterval(interval);
-      if (eventSource) eventSource.close();
+      unsubscribe();
     };
-  }, [currentDate]);
+  }, [currentDate, user]);
 
   const handlePrev = () => {
     if (viewMode === 'weekly') {
